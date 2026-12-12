@@ -11,6 +11,8 @@ const AIR_QUALITY_API =
   'https://air-quality-api.open-meteo.com';
 
 const OVERPASS_ENDPOINTS = [
+  'https://ovp.dresel.systems/api-as/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter'
 ];
@@ -181,6 +183,10 @@ export async function getAirQuality({
 // 3. NEARBY AMENITIES
 // ============================================
 
+// ============================================
+// 3. NEARBY AMENITIES - IMPROVED VERSION
+// ============================================
+
 export async function getAmenities({
   latitude,
   longitude
@@ -203,127 +209,165 @@ export async function getAmenities({
     out center tags;
   `;
 
-  let lastError;
+  const counts = {
+    food: 0,
+    education: 0,
+    healthcare: 0,
+    transit: 0,
+    dailyNeeds: 0
+  };
 
+  let lastError = null;
+
+  // Try every available Overpass server
   for (const endpoint of OVERPASS_ENDPOINTS) {
 
-    const controller = new AbortController();
+    for (let attempt = 1; attempt <= 2; attempt++) {
 
-    const timeout = setTimeout(
-      () => controller.abort(),
-      30000
-    );
+      const controller = new AbortController();
 
-    try {
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-
-        headers: {
-          'Content-Type':
-            'application/x-www-form-urlencoded;charset=UTF-8',
-
-          'Accept': 'application/json'
-        },
-
-        body: new URLSearchParams({
-          data: query
-        }),
-
-        signal: controller.signal
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Overpass returned HTTP ${response.status}`
-        );
-      }
-
-      const contentType =
-        response.headers.get('content-type') || '';
-
-      if (!contentType.includes('json')) {
-        throw new Error(
-          'Overpass returned XML or HTML instead of JSON.'
-        );
-      }
-
-      const data = await response.json();
-
-      if (!Array.isArray(data.elements)) {
-        throw new Error(
-          'Invalid amenities response.'
-        );
-      }
-
-      const counts = {
-        food: 0,
-        education: 0,
-        healthcare: 0,
-        transit: 0,
-        dailyNeeds: 0
-      };
-
-      const seen = new Set();
-
-      for (const item of data.elements) {
-
-        const uniqueId = `${item.type}-${item.id}`;
-
-        if (seen.has(uniqueId)) continue;
-
-        seen.add(uniqueId);
-
-        const amenity = item.tags?.amenity;
-
-        if (
-          ['restaurant', 'cafe'].includes(amenity)
-        ) {
-          counts.food++;
-        }
-
-        else if (amenity === 'school') {
-          counts.education++;
-        }
-
-        else if (
-          ['hospital', 'pharmacy', 'clinic'].includes(amenity)
-        ) {
-          counts.healthcare++;
-        }
-
-        else if (amenity === 'bus_station') {
-          counts.transit++;
-        }
-
-        else if (
-          ['bank', 'library', 'marketplace'].includes(amenity)
-        ) {
-          counts.dailyNeeds++;
-        }
-      }
-
-      const total = Object.values(counts).reduce(
-        (sum, value) => sum + value,
-        0
+      const timeout = setTimeout(
+        () => controller.abort(),
+        30000
       );
 
-      return {
-        counts,
-        total
-      };
+      try {
 
-    } catch (error) {
+        console.log(
+          `Trying Overpass: ${endpoint} | Attempt ${attempt}`
+        );
 
-      lastError = error;
+        const response = await fetch(endpoint, {
+          method: 'POST',
 
-    } finally {
+          headers: {
+            'Content-Type':
+              'application/x-www-form-urlencoded;charset=UTF-8',
 
-      clearTimeout(timeout);
+            'Accept': 'application/json'
+          },
 
+          body: new URLSearchParams({
+            data: query
+          }),
+
+          signal: controller.signal
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `HTTP ${response.status}: ${response.statusText}`
+          );
+        }
+
+        const responseText = await response.text();
+
+        // Detect XML or HTML responses
+        const trimmedResponse = responseText.trim();
+
+        if (
+          trimmedResponse.startsWith('<?xml') ||
+          trimmedResponse.startsWith('<') ||
+          trimmedResponse.startsWith('<!DOCTYPE')
+        ) {
+          throw new Error(
+            'Server returned XML or HTML instead of JSON.'
+          );
+        }
+
+        let data;
+
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          throw new Error(
+            'Invalid JSON response from Overpass.'
+          );
+        }
+
+        if (!Array.isArray(data.elements)) {
+          throw new Error(
+            'Invalid amenities response.'
+          );
+        }
+
+        // Count amenities without duplicates
+        const seen = new Set();
+
+        for (const item of data.elements) {
+
+          const uniqueId = `${item.type}-${item.id}`;
+
+          if (seen.has(uniqueId)) continue;
+
+          seen.add(uniqueId);
+
+          const amenity = item.tags?.amenity;
+
+          if (
+            ['restaurant', 'cafe'].includes(amenity)
+          ) {
+            counts.food++;
+          }
+
+          else if (amenity === 'school') {
+            counts.education++;
+          }
+
+          else if (
+            ['hospital', 'pharmacy', 'clinic'].includes(amenity)
+          ) {
+            counts.healthcare++;
+          }
+
+          else if (amenity === 'bus_station') {
+            counts.transit++;
+          }
+
+          else if (
+            ['bank', 'library', 'marketplace'].includes(amenity)
+          ) {
+            counts.dailyNeeds++;
+          }
+        }
+
+        const total = Object.values(counts).reduce(
+          (sum, value) => sum + value,
+          0
+        );
+
+        console.log(
+          `Amenities successfully loaded: ${total}`
+        );
+
+        return {
+          counts,
+          total
+        };
+
+      } catch (error) {
+
+        lastError = error;
+
+        console.warn(
+          `Overpass attempt failed: ${error.message}`
+        );
+
+        if (attempt < 2) {
+          await new Promise(resolve =>
+            setTimeout(resolve, 1500)
+          );
+        }
+
+      } finally {
+
+        clearTimeout(timeout);
+
+      }
     }
   }
 
+  // All servers failed
   throw new Error(
     `Nearby amenities unavailable: ${
       lastError?.message || 'All Overpass servers failed.'

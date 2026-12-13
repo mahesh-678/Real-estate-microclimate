@@ -1,123 +1,299 @@
-# TerraScore — Real Estate Micro-Climate Scorer
+# 🌍 TerraScore – Real Estate Location Intelligence
 
-A responsive React web application that evaluates a location using environmental, walkability, and natural-disaster context. Built with Vite, React, and plain CSS. No API keys are required for the public endpoints used here.
+**TerraScore** is a web-based location intelligence platform that evaluates the environmental conditions, nearby amenities and selected natural-disaster indicators of a location.
 
-## Features
+It combines multiple publicly available data sources to generate a composite score that helps users explore and compare locations before making real-estate and location-related decisions.
 
-### Required task features
-- Address / city / postcode search.
-- Address-to-latitude/longitude geocoding.
-- Live air-quality data: US AQI and PM2.5.
-- Nearby amenity discovery within a 1 km radius, used as a walkability proxy.
-- Natural-disaster indicators: recent nearby earthquake events and a transparent flood-screening proxy.
-- Overall Location Score combining available indicator scores.
-- Separate dashboard sections for environmental data, walkability, and risk indicators.
-- Responsive, clean UI; loading state; graceful per-provider error handling; empty states.
-- Modular code and setup/deployment documentation.
+---
 
-### Bonus features included
-- Save / bookmark locations (browser localStorage).
-- Local display-name profile (browser localStorage; demo only, not secure authentication).
-- Small data visualizations and score bars.
-- Responsive layout and transitions/hover states.
+## 📌 Project Overview
 
-## Tech stack
-- React + Vite
-- CSS (responsive custom styling)
-- Fetch API
-- Open-Meteo Geocoding, Air Quality, Forecast, and Elevation APIs
-- OpenStreetMap Overpass API for nearby amenities
-- USGS Earthquake Catalog API
+Choosing a suitable location involves considering more than just property prices. Environmental quality, accessibility to essential services and potential natural hazards can all influence the suitability of a location.
 
-## Run locally
+TerraScore brings these indicators together in a single interactive dashboard.
 
-Requires Node.js 18+.
+Users can search for a city or location and receive an analysis across four major dimensions:
 
-```bash
-npm install
-npm run dev
-```
+- Air Quality
+- Walkability and Nearby Amenities
+- Recent Earthquake Activity
+- Preliminary Flood Screening
 
-Open the local URL printed by Vite (normally `http://localhost:5173`).
+Each indicator receives an individual score, which contributes to an overall TerraScore Composite Index.
 
-Create a production build:
+---
 
-```bash
-npm run build
-npm run preview
-```
+## ✨ Key Features
 
-## Deployment
+| Feature | Description |
+|---|---|
+| Location Search | Search and analyze locations using geographic search. |
+| Air Quality Analysis | Retrieves air quality information, including AQI and particulate matter data. |
+| Walkability Analysis | Evaluates nearby amenities and category diversity. |
+| Earthquake Monitoring | Retrieves recent earthquake activity near the selected location. |
+| Flood Screening | Uses recent rainfall and elevation as preliminary screening indicators. |
+| Composite Scoring | Combines the four indicators into an overall score out of 100. |
+| Data Coverage | Indicates how much of the scoring data is available. |
+| Saved Locations | Save locations for convenient access and comparison. |
+| Interactive Dashboard | Displays location information, scores and environmental indicators. |
+| Multi-location Analysis | Supports analysis of locations across different countries. |
 
-### Vercel
-1. Push this project to a public GitHub repository.
-2. Import the repository in Vercel.
-3. Framework preset: **Vite**.
-4. Build command: `npm run build`.
-5. Output directory: `dist`.
-6. Deploy. No environment variables are required.
+---
 
-### Netlify
-1. Import the GitHub repository in Netlify.
-2. Build command: `npm run build`.
-3. Publish directory: `dist`.
-4. Deploy.
+## 🧮 Scoring Methodology
 
-The included `vercel.json` and `netlify.toml` configure SPA fallback routing.
+TerraScore uses a weighted scoring model to combine four indicators.
 
-## Application flow
+### Indicator Weights
 
-`User input → Open-Meteo geocoding → latitude/longitude → parallel API requests → normalize data → calculate indicator scores → weighted overall score → dashboard`
+| Indicator | Weight |
+|---|---:|
+| Air Quality | 35% |
+| Walkability | 30% |
+| Recent Earthquake Activity | 15% |
+| Preliminary Flood Screening | 20% |
+| **Total** | **100%** |
 
-## APIs and data details
+### 1. Air Quality Score
 
-| Data | Provider | What is requested |
-|---|---|---|
-| Geocoding | Open-Meteo Geocoding | First matching place, coordinates, region and timezone |
-| Air quality | Open-Meteo Air Quality | Current/nearest hourly US AQI and PM2.5 |
-| Amenities | OpenStreetMap Overpass | Food, schools, healthcare, transit and daily-needs POIs within 1 km |
-| Earthquakes | USGS Earthquake Catalog | M2.5+ events in the last 30 days within 100 km |
-| Flood screening | Open-Meteo Forecast + Elevation | Next 24-hour precipitation sum and terrain elevation |
+Air quality scoring is based on the US Air Quality Index (AQI).
 
-Public services can rate-limit or temporarily fail. Each API request is handled independently; the UI displays whatever data is available and reports failed providers. Overpass is a community-run service, so availability and completeness vary.
+Lower AQI values receive higher scores, while higher AQI values receive lower scores.
 
-## Scoring methodology
+### 2. Walkability Score
 
-Every indicator is normalized to 0–100, where higher is better. The overall score is a weighted average of available indicator scores; missing data is excluded and the data coverage percentage is shown.
+Walkability considers the availability and diversity of nearby amenities.
 
-| Indicator | Weight | Current prototype formula |
-|---|---:|---|
-| Air quality | 30% | `clamp(100 - (US_AQI / 300 × 100))` |
-| Walkability | 30% | `clamp(amenities within 1 km / 35 × 100)` |
-| Earthquake activity | 20% | `clamp(100 - event_count × 7 - strongest_magnitude × 5)` |
-| Flood screening | 20% | `clamp(100 - rainfall_penalty - elevation_penalty)`; rainfall penalty is `min(65, next_24h_mm × 1.8)`, elevation penalty is 25 below 10 m and 12 below 30 m |
+The application considers five categories:
 
-`clamp` limits values to the 0–100 range. The overall score is `sum(indicator_score × indicator_weight) / sum(available_indicator_weights)`.
+- Food and Cafés
+- Education
+- Healthcare
+- Transit
+- Daily Needs
 
-**Interpretation and limitations:** These are transparent demonstration heuristics, not calibrated scientific risk models. Amenity density is only a walkability proxy; it does not measure sidewalk quality, crossing safety, slope, or transit frequency. Recent earthquake counts are not a forecast of seismic hazard. The flood indicator is only a short-term rainfall/elevation screening proxy and must not be presented as an official flood-risk map or property-level flood assessment. Air quality is a time-sensitive modelled feed, not a site-specific sensor reading. Verify decisions with local authorities, official hazard maps, environmental measurements, and qualified professionals.
+The score combines:
 
-## Project structure
+- Category Diversity: 50%
+- Amenity Density: 50%
+
+Amenity density uses logarithmic scaling to reduce the influence of extremely high amenity counts.
+
+### 3. Recent Earthquake Activity Score
+
+This indicator uses recent earthquake activity and the magnitude of the strongest recorded event.
+
+The score decreases as recorded activity and earthquake magnitude increase.
+
+**Important:** This indicator represents recent activity only. It does not predict future earthquakes or measure long-term seismic hazard.
+
+### 4. Preliminary Flood Screening Score
+
+Flood screening uses:
+
+- Recent 24-hour precipitation
+- Location elevation
+
+Rainfall and elevation contribute penalties to the preliminary screening score.
+
+This is a simplified screening proxy, not an official flood-risk classification or flood prediction.
+
+### Overall TerraScore
+
+The overall score is calculated using a weighted average of the available indicators.
+
+If an indicator is unavailable, its weight is excluded and the remaining available weights are normalized.
+
+The dashboard also reports data completeness to show how much of the intended scoring information was available.
+
+---
+
+## 🌐 Data Sources and APIs
+
+TerraScore integrates publicly available APIs and geographic data services.
+
+| Data Source | Purpose |
+|---|---|
+| Open-Meteo Geocoding API | Location search and coordinates |
+| Open-Meteo Air Quality API | Air quality and AQI information |
+| Open-Meteo Forecast API | Recent precipitation information |
+| Open-Meteo Elevation API | Location elevation |
+| OpenStreetMap Overpass API | Nearby amenities and points of interest |
+| USGS Earthquake API | Recent earthquake information |
+
+These integrations allow TerraScore to retrieve location-specific information without requiring users to manually enter environmental data.
+
+API availability may vary depending on the external service.
+
+---
+
+## 🛠️ Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| React | Frontend application |
+| Vite | Development server and production build |
+| JavaScript | Application logic and scoring algorithms |
+| HTML5 | Application structure |
+| CSS3 | Styling and responsive dashboard |
+| Open-Meteo | Environmental data |
+| OpenStreetMap | Geographic amenities data |
+| USGS | Earthquake information |
+| Git and GitHub | Version control and source-code hosting |
+| Vercel | Planned application deployment |
+
+---
+
+## 📂 Project Structure
 
 ```text
 real-estate-microclimate/
+│
+├── public/
+│
+├── src/
+│   ├── lib/
+│   │   ├── api.js
+│   │   └── scoring.js
+│   │
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── styles.css
+│
 ├── index.html
 ├── package.json
+├── package-lock.json
 ├── vite.config.js
-├── vercel.json
-├── netlify.toml
-├── README.md
-└── src/
-    ├── main.jsx
-    ├── App.jsx
-    ├── styles.css
-    └── lib/
-        ├── api.js
-        └── scoring.js
+└── README.md
 ```
 
-## Notes before submission
-- Run the app locally and test several addresses.
-- Confirm all API providers are reachable from the network where the evaluator tests it.
-- Add your own GitHub repository URL and deployed URL to this README after publishing.
-- Do not describe the demo local profile as production-grade authentication.
-- Do not describe the flood proxy as an authoritative flood-risk classification.
+---
+
+## 🚀 Getting Started
+
+Follow these instructions to run TerraScore locally.
+
+### Prerequisites
+
+Install the following:
+
+- Node.js
+- npm
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/mahesh-678/Real-estate-microclimate.git
+```
+
+### 2. Navigate to the Project Directory
+
+```bash
+cd Real-estate-microclimate
+```
+
+If the application files are inside a nested project directory, navigate into that directory before continuing.
+
+### 3. Install Dependencies
+
+```bash
+npm install
+```
+
+### 4. Start the Development Server
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed in your terminal, usually:
+
+```text
+http://localhost:5173
+```
+
+### 5. Build for Production
+
+```bash
+npm run build
+```
+
+### 6. Preview the Production Build
+
+```bash
+npm run preview
+```
+
+---
+
+## 🧪 Testing and Validation
+
+TerraScore has been tested using multiple international locations.
+
+Initial testing locations include:
+
+| Location | Country |
+|---|---|
+| Coimbatore | India |
+| Bengaluru | India |
+| Chennai | India |
+| Hiroshima | Japan |
+| Singapore | Singapore |
+| Tokyo | Japan |
+
+Testing covers:
+
+- Location search and geocoding
+- Environmental data retrieval
+- Nearby amenity retrieval
+- Earthquake information retrieval
+- Flood screening data
+- Composite score calculation
+- Data availability and coverage
+- Production build verification
+
+The production build was successfully generated using Vite.
+
+---
+
+## ⚠️ Limitations and Disclaimers
+
+TerraScore is an exploratory location intelligence tool. Its scores are simplified indicators intended to support preliminary location research.
+
+- Air quality values depend on the availability and coverage of the underlying environmental data.
+- Amenity counts depend on OpenStreetMap data completeness and tagging.
+- Amenity availability does not directly measure pedestrian accessibility, road safety or walking distance.
+- Recent earthquake activity is not a measure of long-term seismic hazard.
+- Flood screening uses rainfall and elevation proxies and does not replace official flood maps or hydrological assessments.
+- The overall TerraScore is a heuristic composite index, not a scientifically certified property valuation or safety rating.
+
+Users should consult authoritative local sources before making real-estate, financial or safety-related decisions.
+
+---
+
+## 🔮 Future Enhancements
+
+Potential future improvements include:
+
+- Integration of official flood hazard datasets.
+- Historical environmental trend analysis.
+- Improved pedestrian accessibility analysis using road networks.
+- More detailed seismic hazard information.
+- Location comparison and downloadable reports.
+- Improved API reliability and caching.
+- Additional environmental and infrastructure indicators.
+
+---
+
+## 👨‍💻 Author
+
+**Mahesh Raj**
+
+Computer Science and Engineering Student
+
+### Project Repository
+
+[TerraScore – GitHub](https://github.com/mahesh-678/Real-estate-microclimate)
+
+---

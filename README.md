@@ -297,3 +297,6 @@ Computer Science and Engineering Student
 [TerraScore – GitHub](https://github.com/mahesh-678/Real-estate-microclimate)
 
 ---
+## 🌐 Live Demo
+
+**Try TerraScore here:** https://terrascore-orpin.vercel.app/

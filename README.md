@@ -23,6 +23,14 @@ Each indicator receives an individual score, which contributes to an overall Ter
 
 ---
 
+## 🔄 Application Flow
+
+1. Input: User enters a city or location.
+2. Geocoding: Open-Meteo Geocoding API converts the location into coordinates.
+3. API Integration: The application fetches air quality, nearby amenities, earthquake activity, rainfall and elevation data.
+4. Processing: The scoring module calculates individual indicator scores and the weighted composite TerraScore.
+5. Output: The dashboard displays individual scores, the overall score, data completeness and location information.
+
 ## ✨ Key Features
 
 | Feature | Description |
@@ -140,7 +148,7 @@ API availability may vary depending on the external service.
 | OpenStreetMap | Geographic amenities data |
 | USGS | Earthquake information |
 | Git and GitHub | Version control and source-code hosting |
-| Vercel | Planned application deployment |
+| Vercel | Application deployment and hosting |
 
 ---
 

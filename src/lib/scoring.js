@@ -1,3 +1,4 @@
+
 const clamp = (n, min = 0, max = 100) =>
   Math.max(min, Math.min(max, n));
 
@@ -16,9 +17,14 @@ function interpolate(value, points) {
   return points[points.length - 1][1];
 }
 
-// Air quality score based on US AQI bands.
+// ============================================
+// 1. AIR QUALITY
+// ============================================
+
 function calculateAirScore(aqi) {
-  if (aqi == null || !Number.isFinite(Number(aqi))) return null;
+  if (aqi == null || !Number.isFinite(Number(aqi))) {
+    return null;
+  }
 
   const points = [
     [0, 100],
@@ -30,58 +36,99 @@ function calculateAirScore(aqi) {
     [500, 0]
   ];
 
-  return Math.round(clamp(interpolate(Number(aqi), points)));
+  return Math.round(
+    clamp(interpolate(Number(aqi), points))
+  );
 }
 
-// Walkability considers both amenity density and diversity.
-function calculateWalkabilityScore(amenities) {
-  if (!amenities || !amenities.counts) return null;
+// ============================================
+// 2. WALKABILITY
+// ============================================
 
-  const counts = amenities.counts;
+function calculateWalkabilityScore(amenities) {
+  if (!amenities || !amenities.counts) {
+    return null;
+  }
 
   const categories = [
-    counts.food || 0,
-    counts.education || 0,
-    counts.healthcare || 0,
-    counts.transit || 0,
-    counts.dailyNeeds || 0
+    amenities.counts.food || 0,
+    amenities.counts.education || 0,
+    amenities.counts.healthcare || 0,
+    amenities.counts.transit || 0,
+    amenities.counts.dailyNeeds || 0
   ];
 
-  const diversity = categories.filter(count => count > 0).length;
+  if (
+    categories.some(
+      count => !Number.isFinite(count) || count < 0
+    )
+  ) {
+    return null;
+  }
 
-  const diversityScore = (diversity / 5) * 50;
+  const total = categories.reduce(
+    (sum, count) => sum + count,
+    0
+  );
 
+  const diversity = categories.filter(
+    count => count > 0
+  ).length;
+
+  // 50% weight for category diversity.
+  const diversityScore =
+    (diversity / 5) * 50;
+
+  // 50% weight for amenity density.
+  // A reference value of 1000 reduces early saturation.
   const densityScore =
-    (Math.min(amenities.total || 0, 35) / 35) * 50;
+    (Math.log1p(total) / Math.log1p(1000)) * 50;
 
   return Math.round(
     clamp(diversityScore + densityScore)
   );
 }
 
-// Recent earthquake activity indicator.
-// This is NOT a long-term seismic hazard prediction.
+// ============================================
+// 3. RECENT EARTHQUAKE ACTIVITY
+// ============================================
+
 function calculateEarthquakeScore(earthquakes) {
-  if (!earthquakes || !Number.isFinite(earthquakes.count)) {
+  if (
+    !earthquakes ||
+    !Number.isFinite(earthquakes.count) ||
+    earthquakes.count < 0
+  ) {
     return null;
   }
 
   const count = earthquakes.count;
-  const magnitude = earthquakes.strongest?.magnitude || 0;
+
+  const magnitude =
+    earthquakes.strongest?.magnitude ?? 0;
+
+  if (!Number.isFinite(magnitude)) {
+    return null;
+  }
 
   const activityPenalty = count * 4;
 
   const magnitudePenalty =
     Math.max(0, magnitude - 3) * 8;
 
-  // No recent earthquakes does not imply zero seismic hazard.
   return Math.round(
-    clamp(85 - activityPenalty - magnitudePenalty, 20, 85)
+    clamp(
+      85 - activityPenalty - magnitudePenalty,
+      20,
+      85
+    )
   );
 }
 
-// Preliminary rainfall/elevation screening proxy.
-// Not an official flood-zone assessment.
+// ============================================
+// 4. PRELIMINARY FLOOD SCREENING
+// ============================================
+
 function calculateFloodScore(flood) {
   if (
     !flood ||
@@ -93,10 +140,17 @@ function calculateFloodScore(flood) {
 
   const rain = Number(flood.precipitation24h);
 
-  const elevation =
-    flood.elevation == null ? null : Number(flood.elevation);
+  if (rain < 0) return null;
 
-  if (elevation !== null && !Number.isFinite(elevation)) {
+  const elevation =
+    flood.elevation == null
+      ? null
+      : Number(flood.elevation);
+
+  if (
+    elevation !== null &&
+    !Number.isFinite(elevation)
+  ) {
     return null;
   }
 
@@ -112,11 +166,18 @@ function calculateFloodScore(flood) {
     }
   }
 
-  // Maximum score is capped to avoid implying guaranteed safety.
   return Math.round(
-    clamp(95 - rainfallPenalty - elevationPenalty, 0, 95)
+    clamp(
+      95 - rainfallPenalty - elevationPenalty,
+      0,
+      95
+    )
   );
 }
+
+// ============================================
+// 5. OVERALL TERRASCORE
+// ============================================
 
 export function scoreLocation({
   air,
@@ -124,7 +185,8 @@ export function scoreLocation({
   earthquakes,
   flood
 }) {
-  const airScore = calculateAirScore(air?.aqi);
+  const airScore =
+    calculateAirScore(air?.aqi);
 
   const amenityScore =
     calculateWalkabilityScore(amenities);
@@ -156,7 +218,7 @@ export function scoreLocation({
     },
     {
       key: 'flood',
-      label: 'Flood screening proxy',
+      label: 'Preliminary flood screening',
       value: floodScore,
       weight: 20
     }
@@ -187,6 +249,10 @@ export function scoreLocation({
     completeness: totalWeight
   };
 }
+
+// ============================================
+// 6. SCORE LABELS
+// ============================================
 
 export function scoreLabel(score) {
   if (score == null) return 'Not available';
